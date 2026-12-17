@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TrinkMal">
+<title>TrinkMal</title>
+<style>
+:root{--bg:#eef6f8;--card:#fff;--ink:#10333d;--soft:#557780;--water:#0a7fa3;--line:#cfe3e8}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c2028;--card:#14303a;--ink:#e6f4f7;--soft:#9bbcc5;--water:#38b6d9;--line:#24495560}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+main{max-width:440px;margin:auto}
+h1{margin:0 0 16px;font:800 34px ui-rounded,-apple-system,sans-serif}
+.glas{position:relative;width:170px;height:220px;margin:0 auto 8px;border:4px solid var(--water);border-top:0;border-radius:6px 6px 36px 36px;overflow:hidden}
+#fuell{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--water);opacity:.45;transition:height .6s}
+#stand{position:absolute;inset:0;display:grid;place-items:center;font:800 30px ui-rounded,sans-serif}
+#ziel{text-align:center;color:var(--soft);margin:0 0 20px}
+.zeile{display:grid;grid-template-columns:1fr 1fr 44px 44px;gap:8px;margin-bottom:8px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;height:48px;min-width:0;padding:0 10px}
+button{cursor:pointer}
+.ok.an{background:var(--water);color:#fff}
+.gross{display:block;width:100%;margin-top:8px}
+#export{background:var(--water);color:#fff;border:0;font-weight:700}
+:root h2{font-size:22px;margin:28px 0 8px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tabs .an{background:var(--water);color:#fff}
+#chart{display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:12px;border-bottom:1px solid var(--line)}
+.sp{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
+.sp i{display:block;background:var(--water);border-radius:4px 4px 0 0}
+#achse{display:flex;gap:2px;font-size:11px;color:var(--soft);text-align:center}
+#achse span{flex:1;min-width:0;white-space:nowrap}
+p.info{color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>TrinkMal</h1>
+<div class="glas"><div id="fuell"></div><div id="stand"></div></div>
+<p id="ziel"></p>
+<div id="liste"></div>
+<button class="gross" id="neu">Zeit hinzufügen</button>
+<button class="gross" id="export">Erinnerungen in den Kalender eintragen</button>
+<p class="info">Nach Änderungen: den alten Kalender „TrinkMal“ bzw. die alten Termine löschen und neu eintragen.</p>
+<h2>Statistik</h2>
+<div class="tabs"><button data-r="w">Woche</button><button data-r="m">Monat</button><button data-r="j">Jahr</button></div>
+<div id="chart" role="img"></div><div id="achse"></div>
+<p id="werte"></p>
+</main>
+<script>
+const KEY='trinkmal';
+const heute=()=>new Date().toLocaleDateString('sv');
+let s={plan:[{id:1,t:'12:00',l:0.5},{id:2,t:'15:00',l:0.5},{id:3,t:'18:00',l:1}],tag:heute(),fertig:[]};
+try{s=JSON.parse(localStorage.getItem(KEY))||s}catch(e){}
+const $=id=>document.getElementById(id);
+// Stand aus der früheren Version übernehmen
+if(!s.log)s.log={[s.tag]:s.plan.filter(p=>s.fertig.includes(p.id)).reduce((a,p)=>a+p.l,0)};
+let bereich='w';
+const zahl=n=>n.toLocaleString('de-DE')+' L';
+function save(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+function summe(){
+  const ziel=s.plan.reduce((a,p)=>a+p.l,0);
+  const ist=s.plan.filter(p=>s.fertig.includes(p.id)).reduce((a,p)=>a+p.l,0);
+  s.log[s.tag]=Math.round(ist*100)/100;save();statistik();
+  $('stand').textContent=zahl(ist);
+  $('ziel').textContent='von '+zahl(ziel)+' heute';
+  $('fuell').style.height=(ziel?ist/ziel*100:0)+'%';
+}
+function zeichne(){
+  if(s.tag!==heute()){s.tag=heute();s.fertig=[]}
+  $('liste').innerHTML='';
+  s.plan.sort((a,b)=>a.t.localeCompare(b.t)).forEach(p=>{
+    const z=document.createElement('div');z.className='zeile';
+    const t=document.createElement('input');t.type='time';t.value=p.t;t.ariaLabel='Uhrzeit';
+    t.onchange=()=>{if(t.value){p.t=t.value;save()}};
+    const m=document.createElement('select');m.ariaLabel='Menge';
+    [0.2,0.25,0.3,0.5,0.75,1,1.5].forEach(v=>m.add(new Option(zahl(v),v,false,v===p.l)));
+    m.onchange=()=>{p.l=+m.value;save();summe()};
+    const ok=document.createElement('button');ok.textContent='✓';ok.ariaLabel='Getrunken';
+    ok.className='ok'+(s.fertig.includes(p.id)?' an':'');
+    ok.onclick=()=>{s.fertig=s.fertig.includes(p.id)?s.fertig.filter(i=>i!==p.id):[...s.fertig,p.id];save();zeichne()};
+    const x=document.createElement('button');x.textContent='✕';x.ariaLabel='Löschen';
+    x.onclick=()=>{s.plan=s.plan.filter(q=>q!==p);save();zeichne()};
+    z.append(t,m,ok,x);$('liste').append(z);
+  });
+  summe();
+}
+const runde=n=>zahl(Math.round(n*100)/100);
+function statistik(){
+  const n=new Date(),y=n.getFullYear(),m=n.getMonth();
+  const tag=d=>d.toLocaleDateString('sv');
+  const erster=Object.keys(s.log).filter(k=>s.log[k]>0).sort()[0]||heute();
+  let tage=[];
+  if(bereich==='w'){const mo=n.getDate()-(n.getDay()+6)%7;for(let i=0;i<7;i++)tage.push(new Date(y,m,mo+i))}
+  else if(bereich==='m'){for(let d=new Date(y,m,1);d.getMonth()===m;d.setDate(d.getDate()+1))tage.push(new Date(d))}
+  else{for(let d=new Date(y,0,1);d.getFullYear()===y;d.setDate(d.getDate()+1))tage.push(new Date(d))}
+  const wert=d=>s.log[tag(d)]||0;
+  const gezaehlt=tage.filter(d=>tag(d)>=erster&&tag(d)<=heute());
+  const gesamt=gezaehlt.reduce((a,d)=>a+wert(d),0);
+  const schnitt=list=>{const g=list.filter(d=>tag(d)>=erster&&tag(d)<=heute());return g.length?g.reduce((a,d)=>a+wert(d),0)/g.length:0};
+  let balken;
+  if(bereich==='j')balken=[...'JFMAMJJASOND'].map((b,i)=>[b,schnitt(tage.filter(d=>d.getMonth()===i))]);
+  else balken=tage.map((d,i)=>[bereich==='w'?['Mo','Di','Mi','Do','Fr','Sa','So'][i]:(i%7?'':String(i+1)),wert(d)]);
+  const max=Math.max(...balken.map(b=>b[1]),0.1);
+  $('chart').innerHTML=balken.map(b=>'<div class="sp"><i style="height:'+b[1]/max*100+'%"></i></div>').join('');
+  $('achse').innerHTML=balken.map(b=>'<span>'+b[0]+'</span>').join('');
+  $('werte').textContent='Gesamt: '+runde(gesamt)+', im Schnitt '+runde(gezaehlt.length?gesamt/gezaehlt.length:0)+' pro Tag. Höchster Balken: '+runde(Math.max(...balken.map(b=>b[1])))+(bereich==='j'?' (Tagesschnitt im Monat).':'.');
+  $('chart').ariaLabel=$('werte').textContent;
+  document.querySelectorAll('[data-r]').forEach(b=>b.className=b.dataset.r===bereich?'an':'');
+}
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{bereich=b.dataset.r;statistik()});
+$('neu').onclick=()=>{s.plan.push({id:Date.now(),t:'09:00',l:0.25});save();zeichne()};
+$('export').onclick=()=>{
+  if(!s.plan.length)return;
+  const d=heute().replace(/-/g,'');
+  const stamp=new Date().toISOString().replace(/[-:]|\.\d{3}/g,'');
+  const ev=s.plan.map(p=>['BEGIN:VEVENT','UID:trinkmal-'+p.id+'@app','DTSTAMP:'+stamp,
+    'DTSTART:'+d+'T'+p.t.replace(':','')+'00','DURATION:PT5M','RRULE:FREQ=DAILY',
+    'SUMMARY:💧 TrinkMal: '+zahl(p.l)+' trinken',
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Trink mal!','TRIGGER:PT0S','END:VALARM','END:VEVENT'].join('\r\n'));
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TrinkMal//DE',...ev,'END:VCALENDAR'].join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));
+  a.download='trinkmal.ics';document.body.append(a);a.click();a.remove();
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)zeichne()});
+zeichne();
+</script>
+</body>
+</html>
